@@ -8,7 +8,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 STATE = Path(os.environ.get("DEHIR_STATE", Path.home() / ".local/share/dehir-emlak"))
 WSGI_APPLICATION = "estate.wsgi.application"
 VERCEL = os.getenv("VERCEL") == "1"
-DEMO = VERCEL or os.getenv("DEHIR_DEMO") == "1"
+SKIP_ARCHIVE = VERCEL or os.getenv("DEHIR_SKIP_ARCHIVE") == "1"
 DATABASE_URL = os.getenv("DATABASE_URL") or os.getenv("POSTGRES_URL")
 UNCONFIGURED = VERCEL and not (DATABASE_URL and os.getenv("DJANGO_SECRET_KEY"))
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY") or (

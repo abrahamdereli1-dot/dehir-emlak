@@ -53,6 +53,11 @@ def app(request, pk=None):
             '<a style="color:inherit" href="/ilanlar">Güncel ilanları inceleyin →</a></body></html>',
             status=404,
         )
+    if settings.VERCEL:
+        return HttpResponse(
+            (settings.BASE_DIR / "estate/spa.html").read_bytes(),
+            content_type="text/html; charset=utf-8",
+        )
     return FileResponse(
         (settings.BASE_DIR / "dist/index.html").open("rb"), content_type="text/html"
     )

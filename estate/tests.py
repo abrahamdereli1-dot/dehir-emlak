@@ -272,6 +272,12 @@ class PrivacyTests(TestCase):
                 "QUERY_STRING": "__route=health",
                 "HTTP_HOST": "testserver",
             }
-            with patch("api.index.application") as django_app:
+            with patch("api.index.django_app") as django_app:
                 app(env, None)
-                self.assertEqual(django_app.call_args.args[0]["PATH_INFO"], "/api/health")
+                self.assertEqual(
+                    django_app.call_args.args[0]["PATH_INFO"], "/api/health"
+                )
+
+        with patch("api.index.django_app") as django_app:
+            app({"PATH_INFO": "/api", "QUERY_STRING": "__detail=32"}, None)
+            self.assertEqual(django_app.call_args.args[0]["PATH_INFO"], "/ilan/32")

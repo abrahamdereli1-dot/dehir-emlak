@@ -2,7 +2,7 @@
 
 from urllib.parse import parse_qs
 
-from estate.wsgi import application
+from estate.wsgi import application as django_app
 
 
 def app(environ, start_response):
@@ -13,6 +13,10 @@ def app(environ, start_response):
         "/api/index",
         "/api/index.py",
     }:
-        route = parse_qs(environ.get("QUERY_STRING", "")).get("__route", [""])[0]
-        environ["PATH_INFO"] = "/api/" + route.lstrip("/")
-    return application(environ, start_response)
+        query = parse_qs(environ.get("QUERY_STRING", ""))
+        detail = query.get("__detail", [""])[0]
+        if detail.isdecimal() and len(detail) <= 18:
+            environ["PATH_INFO"] = "/ilan/" + detail
+        else:
+            environ["PATH_INFO"] = "/api/" + query.get("__route", [""])[0].lstrip("/")
+    return django_app(environ, start_response)
