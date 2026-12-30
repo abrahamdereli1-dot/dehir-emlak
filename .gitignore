@@ -6,3 +6,7 @@ node_modules/
 .env.local
 dist/
 coverage/
+
+.venv/
+__pycache__/
+*.pyc

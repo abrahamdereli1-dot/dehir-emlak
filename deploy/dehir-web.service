@@ -1,0 +1,13 @@
+[Unit]
+Description=Dehir Emlak local web app
+Requires=dehir-postgres.service
+After=dehir-postgres.service
+
+[Service]
+WorkingDirectory=%h/Projeler/dehir-emlak
+ExecStart=%h/Projeler/dehir-emlak/.venv/bin/gunicorn --bind 127.0.0.1:8000 --threads 4 --timeout 90 estate.wsgi
+Restart=on-failure
+UMask=0077
+
+[Install]
+WantedBy=default.target

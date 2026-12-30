@@ -1,0 +1,12 @@
+[Unit]
+Description=Dehir Emlak daily snapshot
+Requires=dehir-postgres.service
+After=dehir-postgres.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/Projeler/dehir-emlak
+ExecStart=%h/Projeler/dehir-emlak/.venv/bin/python manage.py snapshot
+UMask=0077
+Restart=on-failure
+RestartSec=60

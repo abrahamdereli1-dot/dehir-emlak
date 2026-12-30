@@ -1,0 +1,9 @@
+[Unit]
+Description=Dehir Emlak local PostgreSQL
+
+[Service]
+Type=simple
+WorkingDirectory=%h/.local/share/dehir-emlak
+ExecStart=%h/.local/share/dehir-emlak/tools/node_modules/@embedded-postgres/linux-x64/native/bin/postgres -D pg -k %h/.local/share/dehir-emlak -c listen_addresses=
+KillSignal=SIGINT
+Restart=on-failure
