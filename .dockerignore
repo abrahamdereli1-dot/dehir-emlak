@@ -1,0 +1,16 @@
+**
+!Dockerfile
+!src/
+!src/**
+!public/
+!public/**
+!package.json
+!package-lock.json
+!vite.config.js
+!index.html
+!requirements.txt
+!manage.py
+!estate/
+!estate/**
+**/__pycache__/
+**/*.pyc

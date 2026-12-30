@@ -2,6 +2,17 @@
 
 React ve Vite ile hazırlanmış vitrin ve ofis paneli. Django REST Framework oturumları ve erişim denetimini yönetir. PostgreSQL ilanları, fotoğrafları, talepleri ve geçmişi saklar.
 
+## Vercel deneme ortamı
+
+[Site](https://dehir-emlak.vercel.app), [ilanlar](https://dehir-emlak.vercel.app/ilanlar) ve [panel](https://dehir-emlak.vercel.app/admin) aynı alan adını kullanır. GitHub ana dalındaki değişiklikler Vercel'e dağıtılır. Gerçek ofis verisi yerel PostgreSQL'de kalır. Deneme veritabanı bağımsızdır.
+
+- Vite statik dosyaları sunar. Vercel, API ve ilan detaylarını Django WSGI uygulamasına iletir. Derlemede üretilen HTML, ilan görünürlüğü denetiminden sonra kullanıcıya gönderilir. Gizli kayıtlar ve ilgili fotoğraflar ziyaretçilere 404 döner.
+- Vercel Production ortamında Neon'un `DATABASE_URL` değeri, rastgele `DJANGO_SECRET_KEY` ve `DJANGO_ALLOWED_HOSTS` bulunmalıdır. Bu bilgileri tarayıcıya açmayın. Bağlantısı olmayan ön izlemelerde yazma işlemleri kapalıdır. Kimlik bilgilerini Git'e eklemeyin.
+- Şema değişirken dağıtımdan önce güvenilen bir makinede doğrudan Neon bağlantısını `DATABASE_URL` olarak tanımlayın. `DEHIR_SKIP_ARCHIVE=1` ve sunucu anahtarıyla `python manage.py migrate --noinput` çalıştırın. Uygulama hizmeti havuzlu bağlantıyı kullanabilir. Uygulanmış göçler için bu adımın tekrarına gerek yoktur.
+- Fotoğraflar tarayıcıda küçültülür ve tek tek yüklenir. Dosya başına ilk seçim sınırı 12 MB, işlenmiş yükleme sınırı 4 MB, kayıt başına sınır 20 fotoğraftır. Henüz kaydedilmemiş dosyalar bir saat sonra geçersiz olur ve sonraki yüklemede temizlenir. Geçici yüklemeler yedeğe girmez.
+- `/api/health` çalışır durumda 200 döner. Bu kontrolün ardından gizli pencerede `/admin`, `/ilanlar` ve `/api/listings` adreslerini açın. Oturumsuz `/api/admin/listings` isteğinde 403 beklenir.
+- Yayın hatasında Vercel'in önceki çalışan dağıtımını geri alın. Uygulama geri dönüşü veritabanını değiştirmez. Şema değişikliklerinden önce ayrı bir yedek alın.
+
 ## Bu bilgisayarda kullanım
 
 - [Ana sayfa](http://127.0.0.1:8000/), [ilanlar](http://127.0.0.1:8000/ilanlar) ve [yönetim paneli](http://127.0.0.1:8000/admin) yerel kullanıcı oturumunda çalışır.
@@ -56,15 +67,41 @@ Yerel zamanlayıcı her gün İstanbul saatiyle 03.15'te çalışır. Kullanıc�
 systemctl --user list-timers dehir-backup.timer
 ```
 
-Geri yüklemek için **yeni ve boş bir veritabanı** seçin. Aşağıdaki örnekte `dehir_kurtarma` önceden oluşturulmuştur. Yedek zaten eski ilanları içerdiği için ikinci veri göçünü uygulanmış olarak işaretleyin. Dosya adını gerçek tarihe göre değiştirin.
+Geri yüklemek için **yeni ve boş bir veritabanı** seçin. `DATABASE_URL` ve `POSTGRES_URL` ayarları `PGDATABASE` değerinden önceliklidir. Hedef sunucuyu ve veritabanını doğrulayın. Yalnızca güvenilir uygulama yedeklerini yükleyin. Aşağıdaki komutlar önceden oluşturulmuş boş yerel bir veritabanı içindir.
 
 ```bash
-export PGDATABASE=dehir_kurtarma
-.venv/bin/python manage.py migrate estate 0001
-.venv/bin/python manage.py migrate estate 0002 --fake
-.venv/bin/python manage.py migrate
-.venv/bin/python manage.py loaddata ~/.local/share/dehir-emlak/backups/dehir-YYYY-MM-DD.jsonl.gz
+(
+  unset DATABASE_URL POSTGRES_URL
+  export PGDATABASE=dehir_kurtarma DEHIR_SKIP_ARCHIVE=1
+  .venv/bin/python manage.py migrate
+  .venv/bin/python manage.py restore_portfolio ~/.local/share/dehir-emlak/backups/dehir-YYYY-MM-DD.jsonl.gz
+)
 ```
+
+Neon yedeği alırken doğrudan bağlantı adresini `DATABASE_URL` olarak yalnızca yedekleme işlemi için kullanın ve `DEHIR_STATE` değerini yerel verilerden farklı, güvenli bir dizine atayın. Bu bilgisayarda ilk Neon yedeği `~/.local/share/dehir-emlak/neon/backups/` altındadır. Yerel günlük zamanlayıcı yalnızca yerel verileri kapsar.
+
+## Kendi sunucusuna geçiş
+
+1. Docker Engine ve Compose eklentisi bulunan Linux sunucuda depoyu açın. `.env.example` dosyasını `.env` olarak kopyalayıp erişimi 600 yapın. `DOMAIN` için protokolsüz tek alan adı ve iki farklı güçlü, rastgele gizli değer tanımlayın. DNS kayıtlarını sunucuya yönlendirin.
+2. 80 ve 443 numaralı portları açın. İlk başlatmadan önce alan adıyla aynı sertifika adı altında Let's Encrypt sertifikası alın. Nginx, `/etc/letsencrypt/live/<alan-adı>/` içinden sertifikayı okur. Webroot yenilemeleri için `acme/` klasörünü kullanın ve yenileme sonunda Nginx'i yeniden yükleyin.
+3. Boş PostgreSQL ve uygulamayı başlatın. Bu kurulum geçmiş ilanları otomatik eklemez. İlk açılışta ya yeni bir yönetici oluşturun ya da tek bir yedeği geri yükleyin. Yedek kullanıcı hesaplarını ve fotoğrafları içerir. Yerel ve Neon yedeklerini aynı veritabanına yüklemeyin.
+
+```bash
+mkdir -p acme
+docker compose config --quiet
+docker compose up -d --build --wait db web
+# Boş kurulum için
+docker compose exec web python manage.py createsuperuser
+# Alternatif olarak boş veritabanına aktarım için üstteki createsuperuser adımını atlayın.
+# docker compose cp /guvenli/dehir-YYYY-MM-DD.jsonl.gz web:/tmp/aktarim.jsonl.gz
+# docker compose exec -u root web chown dehir:dehir /tmp/aktarim.jsonl.gz
+# docker compose exec web python manage.py restore_portfolio /tmp/aktarim.jsonl.gz
+docker compose up -d nginx
+docker compose ps
+```
+
+4. HTTPS üzerinden sağlık kontrolünü, giriş ve çıkışı, ilan düzenlemeyi ve gizli fotoğraf erişimini doğrulayın. Hesap bölümünden taşınan parolayı değiştirin. Eski ortamı doğrulama bitene kadar koruyun.
+5. `docker compose exec -T web python manage.py snapshot` ile yedek alın. Sunucuda günlük zamanlayıcı tanımlayın. `docker compose cp web:/var/lib/dehir/backups/. /guvenli/yedekler/` ile yedekleri dışarı alıp ayrı bir diskte koruyun. Kalıcı veriler `postgres` ve `state` birimlerindedir.
 
 ## Testler
 

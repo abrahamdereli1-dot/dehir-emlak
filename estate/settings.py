@@ -29,7 +29,6 @@ if VERCEL:
         for k in ("VERCEL_URL", "VERCEL_BRANCH_URL", "VERCEL_PROJECT_PRODUCTION_URL")
         if os.getenv(k)
     )
-    ALLOWED_HOSTS.append("dehir-emlak.vercel.app")
 INSTALLED_APPS = [
     "django.contrib.auth",
     "django.contrib.contenttypes",
