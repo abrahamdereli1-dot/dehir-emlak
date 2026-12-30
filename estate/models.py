@@ -104,3 +104,12 @@ class Demand(models.Model):
 
     class Meta:
         ordering = ["-id"]
+
+
+class PendingPhoto(models.Model):
+    """A compressed upload only its creator can attach during a save."""
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    user = models.ForeignKey("auth.User", on_delete=models.CASCADE)
+    created = models.DateTimeField(auto_now_add=True, db_index=True)
+    data = models.BinaryField()

@@ -3,6 +3,8 @@ from django.urls import path, re_path
 from . import views
 
 urlpatterns = [
+    path("api/health", views.health),
+    path("api/admin/uploads", views.Upload.as_view()),
     path("api/admin/password", views.Password.as_view()),
     path("api/session", views.Session.as_view()),
     path("api/listings", views.public),

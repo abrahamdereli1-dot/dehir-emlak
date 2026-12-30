@@ -212,3 +212,66 @@ class PrivacyTests(TestCase):
         self.assertEqual(self.client.get(self.admin).status_code, 200)
         self.staff.refresh_from_db()
         self.assertTrue(self.staff.check_password(data["new_password1"]))
+
+    def test_staged_upload_is_private_until_attached(self):
+        from .models import PendingPhoto
+
+        path = "/api/admin/uploads"
+        self.assertEqual(self.visitor.post(path, {"photo": upload()}).status_code, 403)
+        response = self.client.post(path, {"photo": upload()})
+        self.assertEqual(response.status_code, 201)
+        key = response.json()["id"]
+        self.assertEqual(self.visitor.get("/api/photos/" + key).status_code, 404)
+        data = {**self.post, "order": [key]}
+        second = Client()
+        second.force_login(User.objects.create_user("other", is_staff=True))
+        self.assertEqual(
+            second.post(self.admin, data, content_type="application/json").status_code,
+            400,
+        )
+        self.assertEqual(
+            self.client.post(
+                self.admin, {**data, "title": ""}, content_type="application/json"
+            ).status_code,
+            400,
+        )
+        self.assertTrue(PendingPhoto.objects.filter(pk=key).exists())
+        saved = self.client.post(self.admin, data, content_type="application/json")
+        self.assertEqual(saved.status_code, 201, saved.content)
+        self.assertEqual(len(saved.json()["photos"]), 1)
+        self.assertFalse(PendingPhoto.objects.filter(pk=key).exists())
+        self.assertEqual(
+            self.client.post(
+                self.admin, data, content_type="application/json"
+            ).status_code,
+            400,
+        )
+
+    def test_health_and_missing_config(self):
+        self.assertEqual(self.visitor.get("/api/health").json(), {"status": "ok"})
+        with self.settings(UNCONFIGURED=True):
+            self.assertEqual(self.visitor.get("/api/health").status_code, 503)
+            self.assertFalse(self.visitor.get("/api/session").json()["configured"])
+            self.assertEqual(self.client.get(self.admin).status_code, 403)
+
+    def test_database_url_and_routes(self):
+        from unittest.mock import patch
+
+        from api.index import app
+
+        from .cloud import postgres
+
+        cfg = postgres(
+            "postgres://user:pass%2Fword@host.example:5000/mydb?sslmode=disable", True
+        )
+        self.assertEqual(cfg["PASSWORD"], "pass/word")
+        self.assertEqual(cfg["OPTIONS"]["sslmode"], "require")
+        for path in ["/api", "/api/health"]:
+            env = {
+                "PATH_INFO": path,
+                "QUERY_STRING": "__route=health",
+                "HTTP_HOST": "testserver",
+            }
+            with patch("api.index.application") as django_app:
+                app(env, None)
+                self.assertEqual(django_app.call_args.args[0]["PATH_INFO"], "/api/health")

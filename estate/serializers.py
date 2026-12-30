@@ -1,10 +1,12 @@
+from datetime import timedelta
 from io import BytesIO
+from uuid import UUID
 
 from django.utils import timezone
 from PIL import Image, ImageOps
 from rest_framework import serializers
 
-from .models import Demand, Event, Listing, Photo
+from .models import Demand, Event, Listing, PendingPhoto, Photo
 
 FEATURES = {
     "Konut": ["Oda sayısı", "Bina yaşı", "Kat", "Isıtma", "Balkon"],
@@ -137,7 +139,11 @@ class DemandSerializer(serializers.ModelSerializer):
         fields = "__all__"
 
 
-def photo_order(listing, order, uploads):
+def pending_since():
+    return timezone.now() - timedelta(hours=1)
+
+
+def photo_order(listing, order, uploads, user):
     existing = {str(p.id): p for p in listing.photos.defer("data")} if listing else {}
     if order is None:
         order = list(existing) + [f"new-{i}" for i in range(len(uploads))]
@@ -146,12 +152,31 @@ def photo_order(listing, order, uploads):
         or len(order) > 20
         or not all(isinstance(k, str) for k in order)
         or len(set(order)) != len(order)
-        or set(order) - set(existing) != {f"new-{i}" for i in range(len(uploads))}
+        or len(uploads) > 20
     ):
         raise serializers.ValidationError(
             "Fotoğraf sırası geçersiz. En fazla 20 fotoğraf ekleyin."
         )
+    new_keys = {f"new-{i}" for i in range(len(uploads))}
+    if not new_keys.issubset(order):
+        raise serializers.ValidationError("Yükleme sırası geçersiz.")
+    staged = set(order) - set(existing) - new_keys
     photos = dict(existing)
+    if staged:
+        try:
+            ids = [UUID(k) for k in staged]
+        except ValueError:
+            raise serializers.ValidationError("Fotoğraf bağlantısı geçersiz.")
+        pending = PendingPhoto.objects.select_for_update().filter(
+            pk__in=ids, user=user, created__gte=pending_since()
+        )
+        photos.update({str(p.id): Photo(data=p.data) for p in pending})
+        if not staged.issubset(photos):
+            raise serializers.ValidationError(
+                "Fotoğraf yüklemesi geçersiz veya süresi doldu. Tekrar deneyin."
+            )
+        # Called inside the listing transaction, so validation errors roll this back.
+        pending.delete()
     for i, upload in enumerate(uploads):
         photos[f"new-{i}"] = Photo(data=process_photo(upload))
     return [photos[k] for k in order]

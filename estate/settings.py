@@ -1,10 +1,35 @@
 import os
+import secrets
 from pathlib import Path
+
+from .cloud import postgres
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 STATE = Path(os.environ.get("DEHIR_STATE", Path.home() / ".local/share/dehir-emlak"))
-SECRET_KEY = os.getenv("DJANGO_SECRET_KEY") or (STATE / "secret").read_text().strip()
-ALLOWED_HOSTS = os.getenv("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+WSGI_APPLICATION = "estate.wsgi.application"
+VERCEL = os.getenv("VERCEL") == "1"
+DEMO = VERCEL or os.getenv("DEHIR_DEMO") == "1"
+DATABASE_URL = os.getenv("DATABASE_URL") or os.getenv("POSTGRES_URL")
+UNCONFIGURED = VERCEL and not (DATABASE_URL and os.getenv("DJANGO_SECRET_KEY"))
+SECRET_KEY = os.getenv("DJANGO_SECRET_KEY") or (
+    secrets.token_urlsafe(60)
+    if UNCONFIGURED
+    else (STATE / "secret").read_text().strip()
+)
+ALLOWED_HOSTS = [
+    h.strip()
+    for h in os.getenv(
+        "DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1" if not VERCEL else ""
+    ).split(",")
+    if h.strip()
+]
+if VERCEL:
+    ALLOWED_HOSTS.extend(
+        os.environ[k]
+        for k in ("VERCEL_URL", "VERCEL_BRANCH_URL", "VERCEL_PROJECT_PRODUCTION_URL")
+        if os.getenv(k)
+    )
+    ALLOWED_HOSTS.append("dehir-emlak.vercel.app")
 INSTALLED_APPS = [
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -21,8 +46,11 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "estate.views.no_cache",
+    "estate.cloud.require_configuration",
 ]
 ROOT_URLCONF = "estate.urls"
+if VERCEL:
+    MIDDLEWARE.remove("whitenoise.middleware.WhiteNoiseMiddleware")
 WHITENOISE_ROOT = BASE_DIR / "dist"
 WHITENOISE_MAX_AGE = 0
 TIME_ZONE = "Europe/Istanbul"
@@ -39,6 +67,10 @@ DATABASES = {
         "PORT": os.getenv("PGPORT", ""),
     }
 }
+if DATABASE_URL:
+    DATABASES["default"] = postgres(DATABASE_URL, VERCEL)
+elif UNCONFIGURED:
+    DATABASES["default"] = {"ENGINE": "django.db.backends.dummy"}
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "rest_framework.authentication.SessionAuthentication"
@@ -51,7 +83,12 @@ SESSION_COOKIE_AGE = 8 * 3600
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Strict"
 CSRF_COOKIE_SAMESITE = "Strict"
-SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = os.getenv("DEHIR_HTTPS") == "1"
+SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = VERCEL or os.getenv("DEHIR_HTTPS") == "1"
+if SESSION_COOKIE_SECURE:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = True
+    SECURE_HSTS_SECONDS = 3600
+    SECURE_REDIRECT_EXEMPT = [r"^api/health$"]
 SECURE_REFERRER_POLICY = "same-origin"
 DATA_UPLOAD_MAX_NUMBER_FILES = 20
 DATA_UPLOAD_MAX_MEMORY_SIZE = 2 * 1024 * 1024

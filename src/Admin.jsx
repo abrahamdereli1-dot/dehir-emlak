@@ -19,7 +19,7 @@ import Editor from './Editor'
 import Demands from './Demands'
 const OfficeMap = React.lazy(() => import('./OfficeMap'))
 
-function Login({ loggedIn }) {
+function Login({ loggedIn, configured }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   async function submit(e) {
@@ -44,16 +44,27 @@ function Login({ loggedIn }) {
           </span>
           <h1>Ofise giriş</h1>
         </div>
+        {!configured && (
+          <p role="status" className="notice">
+            Proje veritabanı henüz bağlı değil. Yönetici girişi bağlantı kurulunca açılacak.
+          </p>
+        )}
         <label>
           Kullanıcı adı
-          <input required autoComplete="username" name="username" />
+          <input disabled={!configured} required autoComplete="username" name="username" />
         </label>
         <label>
           Parola
-          <input required autoComplete="current-password" name="password" type="password" />
+          <input
+            disabled={!configured}
+            required
+            autoComplete="current-password"
+            name="password"
+            type="password"
+          />
         </label>
         {error && <p role="alert">{error}</p>}
-        <button className="button primary" disabled={busy}>
+        <button className="button primary" disabled={busy || !configured}>
           Giriş yap <ArrowUpRight size={17} />
         </button>
         <a href="/" className="link">
@@ -412,6 +423,7 @@ function Office({ logout }) {
 }
 export default function Admin() {
   const [authenticated, auth] = useState(null)
+  const [configured, configure] = useState(true)
   const [error, setError] = useState('')
   useEffect(() => {
     const expired = () => {
@@ -424,7 +436,10 @@ export default function Admin() {
     window.addEventListener('storage', onStorage)
     window.addEventListener('expired', expired)
     api('session')
-      .then((data) => auth(data.admin))
+      .then((data) => {
+        configure(data.configured !== false)
+        auth(data.admin)
+      })
       .catch(() => setError('Sunucuya ulaşılamadı.'))
     return () => {
       window.removeEventListener('expired', expired)
@@ -446,6 +461,15 @@ export default function Admin() {
         {error} <button onClick={() => location.reload()}>Yenile</button>
       </div>
     )
-  if (authenticated === null) return null
-  return authenticated ? <Office logout={logout} /> : <Login loggedIn={() => auth(true)} />
+  if (authenticated === null)
+    return (
+      <div className="empty" role="status">
+        Oturum kontrol ediliyor…
+      </div>
+    )
+  return authenticated ? (
+    <Office logout={logout} />
+  ) : (
+    <Login configured={configured} loggedIn={() => auth(true)} />
+  )
 }

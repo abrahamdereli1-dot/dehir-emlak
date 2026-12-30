@@ -30,7 +30,12 @@ class Command(BaseCommand):
                 )
                 with gzip.open(path, "wt", encoding="utf8") as out:
                     call_command(
-                        "dumpdata", "auth.user", "estate", format="jsonl", stdout=out
+                        "dumpdata",
+                        "auth.user",
+                        "estate",
+                        exclude=["estate.pendingphoto"],
+                        format="jsonl",
+                        stdout=out,
                     )
             path.replace(destination)
         finally:

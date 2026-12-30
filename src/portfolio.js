@@ -81,6 +81,8 @@ export async function api(url, method = 'GET', data) {
       ...(form ? {} : { 'Content-Type': 'application/json' }),
     },
     body: form ? data : JSON.stringify(data),
+  }).catch(() => {
+    throw new Error('Sunucuya ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.')
   })
   const result = await response.json().catch(() => null)
   if (response.status === 403 && url !== 'session') window.dispatchEvent(new Event('expired'))
@@ -92,6 +94,7 @@ export async function api(url, method = 'GET', data) {
         : error || 'İşlem tamamlanamadı. Bağlantınızı kontrol edin.',
     )
   }
+  if (result === null && response.status !== 204) throw new Error('Sunucu beklenmeyen bir yanıt verdi.')
   if (result?.csrf) csrf = result.csrf
   return result
 }

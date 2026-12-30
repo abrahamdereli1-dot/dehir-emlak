@@ -3,7 +3,7 @@ import json
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.contrib.auth.forms import PasswordChangeForm
-from django.db import transaction
+from django.db import DatabaseError, transaction
 from django.db.models import Prefetch
 from django.http import FileResponse, HttpResponse
 from django.middleware.csrf import get_token
@@ -19,13 +19,15 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 
-from .models import Demand, Listing, Photo
+from .models import Demand, Listing, PendingPhoto, Photo
 from .serializers import (
     FEATURES,
     AdminListing,
     DemandSerializer,
     PublicListing,
+    pending_since,
     photo_order,
+    process_photo,
 )
 
 
@@ -102,6 +104,31 @@ class Password(APIView):
         return Response(status=204)
 
 
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def health(request):
+    try:
+        Listing.objects.exists()
+        PendingPhoto.objects.exists()
+    except DatabaseError:
+        return Response({"status": "unavailable"}, status=503)
+    return Response({"status": "ok"})
+
+
+class Upload(APIView):
+    def post(self, request):
+        files = request.FILES.getlist("photo")
+        if len(files) != 1 or files[0].size > 4_000_000:
+            raise serializers.ValidationError(
+                "Tek bir fotoğraf yükleyin (en çok 4 MB)."
+            )
+        PendingPhoto.objects.filter(created__lt=pending_since()).delete()
+        pending = PendingPhoto.objects.create(
+            user=request.user, data=process_photo(files[0])
+        )
+        return Response({"id": str(pending.id)}, status=201)
+
+
 def with_photos(query):
     return query.prefetch_related(
         Prefetch("photos", queryset=Photo.objects.defer("data"))
@@ -176,7 +203,9 @@ class Portfolio(APIView):
                 {"detail": "Kayıt değişti. Sayfayı yenileyip tekrar deneyin."},
                 status=409,
             )
-        photos = photo_order(item, data.get("order"), request.FILES.getlist("photos"))
+        photos = photo_order(
+            item, data.get("order"), request.FILES.getlist("photos"), request.user
+        )
         serializer = AdminListing(
             item,
             data=data,

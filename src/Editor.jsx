@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Camera, Check, Eye, Lock, Trash2, X } from 'lucide-react'
+import { uploadPhotos } from './uploads'
 import { Detail } from './Catalog'
 import { api, categories, code, deals, duplicate, photoUrl, shortDate, statuses, today } from './portfolio'
 
@@ -148,8 +149,8 @@ function Preview({ item, photos, close, save, busy, error }) {
           </p>
           {error && <p role="alert">{error}</p>}
           <div className="actions">
-            <button className="button primary" disabled={busy} type="button" onClick={() => save(true)}>
-              Kontrol ettim, yayımla
+            <button className="button primary" disabled={!!busy} type="button" onClick={() => save(true)}>
+              {busy || 'Kontrol ettim, yayımla'}
             </button>
             <button type="button" className="button secondary" onClick={close}>
               Düzenlemeye dön
@@ -176,7 +177,7 @@ export default function Editor({ selected, rows, features, back, done }) {
   )
   async function save(confirm = false) {
     if (busy) return
-    setBusy(true)
+    setBusy('Kaydediliyor…')
     setError('')
     const data = payload(item, [
       'area',
@@ -191,19 +192,12 @@ export default function Editor({ selected, rows, features, back, done }) {
     delete data.photos
     delete data.events
     data.publish = confirm
-    const form = new FormData()
-    let count = 0
-    data.order = photos.map((p) => {
-      if (p.id) return p.id
-      form.append('photos', p.file)
-      return 'new-' + count++
-    })
-    form.append('payload', JSON.stringify(data))
     try {
+      data.order = await uploadPhotos(photos, setBusy)
       const result = await api(
         'admin/listings' + (item.id ? '/' + item.id : ''),
         item.id ? 'PUT' : 'POST',
-        form,
+        data,
       )
       done(result)
     } catch (e) {
@@ -220,7 +214,7 @@ export default function Editor({ selected, rows, features, back, done }) {
   return (
     <form className="editor" onSubmit={submit}>
       <div className="between">
-        <button className="link inline" type="button" disabled={busy} onClick={back}>
+        <button className="link inline" type="button" disabled={!!busy} onClick={back}>
           <ArrowLeft size={17} />
           Portföye dön
         </button>
@@ -349,9 +343,9 @@ export default function Editor({ selected, rows, features, back, done }) {
           <Eye size={16} />
           Ön izle
         </button>
-        <button className="button primary" disabled={busy}>
+        <button className="button primary" disabled={!!busy}>
           <Check size={16} />
-          {busy ? 'Kaydediliyor…' : publish ? 'Yayını kontrol et' : 'Kaydet'}
+          {busy ? busy : publish ? 'Yayını kontrol et' : 'Kaydet'}
         </button>
       </div>
       {preview && (

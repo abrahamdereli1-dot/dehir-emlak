@@ -1,7 +1,10 @@
+from django.conf import settings
 from django.db import migrations
 
 
 def import_listings(apps, schema_editor):
+    if settings.DEMO:
+        return
     Listing = apps.get_model("estate", "Listing")
     for title, category, price, neighborhood, area in [
         (
